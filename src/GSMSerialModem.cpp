@@ -1,13 +1,13 @@
 #include "GSMSerialModem.h"
 
-GSMSerialModem::GSMSerialModem(HardwareSerial *serial, int8_t resetPin):SerialCharResponseHandler(MODEM_SERIAL_BUFFER_SIZE, "\r\n", serial),cmdReleaseTimer(this)
+GSMSerialModem::GSMSerialModem(HardwareSerial *serial, int8_t resetPin):SerialCharResponseHandler(MODEM_SERIAL_BUFFER_SIZE, "\r\n", serial),cmdReleaseTimer(this), commandDeadline(this)
 {
     this->resetPin = resetPin;
 }
 
 GSMSerialModem::~GSMSerialModem()
 {
-
+    CancelPending();
 }
 
 void GSMSerialModem::ResetSerial(uint32_t baud, uint32_t config, int8_t rxPin, int8_t txPin, bool invert)
@@ -33,6 +33,15 @@ void GSMSerialModem::OnResponseReceived(bool isTimeOut, bool isOverFlow)
         cmdReleaseTimer.StartMicros(GSM_DATA_COLLISION_DELAY);
     }
 
+    // BaseSerialHandler stops the inactivity timer before every line,
+    // including echoes, blank lines, URCs and fixed-length data.
+    if (pendingCMD && !isTimeOut && !isOverFlow) {
+        StartTimeoutTimer(pendingCMD->timeout);
+    }
+    if (isExpectingFixedSize && (isTimeOut || isOverFlow)) {
+        isExpectingFixedSize = false;
+        SerialCharResponseHandler::SetExpectFixedLength(0, 0);
+    }
     if (isExpectingFixedSize) {
         if (debugPrint != NULL) {
             debugPrint->print("READED: ");
@@ -51,7 +60,6 @@ void GSMSerialModem::OnResponseReceived(bool isTimeOut, bool isOverFlow)
     if (!isTimeOut && !isOverFlow) {
 
         if (pendingCMD != NULL) {
-            //StartTimeoutTimer(pendingCMD->timeout);
             if (bufferLength == 0) {
                 if (debugPrint != NULL) {
                     debugPrint->println("[]");
@@ -84,7 +92,6 @@ void GSMSerialModem::OnResponseReceived(bool isTimeOut, bool isOverFlow)
                         debugPrint->write(buffer, bufferLength);
                         debugPrint->println("]");
                     }
-                    StartTimeoutTimer(pendingCMD->timeout);
                     OnModemResponse(NULL, buffer, bufferLength, MODEM_RESPONSE_EVENT);
                     return;
                 }
@@ -117,13 +124,11 @@ void GSMSerialModem::OnResponseReceived(bool isTimeOut, bool isOverFlow)
         if (type >= MODEM_RESPONSE_OK) {
             pendingCMD = NULL;
             StopTimeoutTimer();
-        } else {
-            StartTimeoutTimer(pendingCMD->timeout);
+            commandDeadline.Stop();
         }
         OnModemResponse(cmd, buffer, bufferLength, type);
-        if (pendingCMD == NULL && cmd != NULL) {
-            delete cmd;
-        }
+        // A callback may flush the modem or start a different command.
+        if (type >= MODEM_RESPONSE_OK) socketWrite.release(cmd);
     } else {
         OnModemResponse(NULL, buffer, bufferLength, MODEM_RESPONSE_EVENT);
     }
@@ -161,9 +166,11 @@ void GSMSerialModem::Loop()
     SerialCharResponseHandler::Loop();
     if (pendingCMD != NULL) {
         if (pendingCMD->GetHasExtraTrigger() && pendingCMD->GetIsRespStarted()) {
-            size_t extraLen = strlen(pendingCMD->ExtraTriggerValue());
+            const char *trigger = pendingCMD->ExtraTriggerValue();
+            if (!trigger || !*trigger) return;
+            size_t extraLen = strlen(trigger);
             if (bufferLength >= extraLen) {
-                if (strncmp(buffer, pendingCMD->ExtraTriggerValue(), extraLen) == 0) {
+                if (strncmp(buffer, trigger, extraLen) == 0) {
                     pendingCMD->SetHasExtraTrigger(false);
                     OnModemResponse(pendingCMD, buffer, bufferLength, MODEM_RESPONSE_EXTRA_TRIGGER);
                     ResetBuffer();
@@ -198,7 +205,7 @@ bool GSMSerialModem::IsBusy()
 
 bool GSMSerialModem::Send(BaseModemCMD *modemCMD)
 {
-    if (modemCMD == NULL) return false;
+    if (!modemCMD || pendingCMD) return false;
     // No need to double check here
     // if (IsBusy()) return false;
 
@@ -249,6 +256,8 @@ bool GSMSerialModem::Send(BaseModemCMD *modemCMD)
     //    return false;
     // }
 	StartTimeoutTimer(modemCMD->timeout);
+    // Progress may extend the idle timeout, but never this absolute limit.
+    commandDeadline.StartMicros(2ULL * modemCMD->timeout);
     return true;
 }
 
@@ -256,19 +265,31 @@ void GSMSerialModem::SetDebugPrint(Print *debugPrint)
 {
     this->debugPrint = debugPrint;
 }
-void GSMSerialModem::FlushIncoming()
+void GSMSerialModem::CancelPending()
 {
+    commandDeadline.Stop();
+    isExpectingFixedSize = false;
+    SerialCharResponseHandler::SetExpectFixedLength(0, 0);
     cmdReleaseTimer.Stop();
     StopTimeoutTimer();
     if (pendingCMD != NULL) {
-        delete pendingCMD;
+        socketWrite.release(pendingCMD);
         pendingCMD = NULL;
     }
+}
+
+void GSMSerialModem::FlushIncoming()
+{
+    CancelPending();
     FlushData();
 }
 
 void GSMSerialModem::OnTimerComplete(Timer * timer)
 {
+    if (timer == &commandDeadline) {
+        if (pendingCMD) ResponseDetectedInternal(true, false);
+        return;
+    }
     if (timer == &cmdReleaseTimer) {
         // Nothing todo here
         return;
@@ -280,7 +301,6 @@ HardwareSerial *GSMSerialModem::GetSerial()
 {
     return (HardwareSerial *)serial;
 }
-
 
 void GSMSerialModem::SetExpectFixedLength(size_t expectFixedLength, uint32_t timeout)
 {

@@ -24,7 +24,7 @@ protected:
 
     bool Connect(GSMSocket *sock) override;
     bool Close(uint8_t socketId) override;
-    bool SendInternal(GSMSocket *socket, ByteArray *packet) override;
+    bool SendInternal(GSMSocket *socket, SocketWriteSlot &slot, size_t length) override;
     bool ConnectSocketInternal(GSMSocket *socket) override;
 
     bool SetKeepAlive(GSMSocket *sock) override;

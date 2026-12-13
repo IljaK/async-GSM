@@ -56,56 +56,51 @@ void GSMModemManager::BootModem()
     ForceCommandInternal(new BaseModemCMD(NULL, MODEM_BOOT_COMMAND_TIMEOUT));
 }
 
+bool GSMModemManager::TryEnqueue(BaseModemCMD *cmd, bool priority, bool duringBoot)
+{
+#if defined(ESP32) || defined(ARDUINO_TEST)
+    std::lock_guard<std::mutex> guard(queueMutex);
+#endif
+    return cmd && (duringBoot || IsBooted()) && commandStack.MaxSize() &&
+           (priority ? commandStack.Insert(cmd, 0) : commandStack.Append(cmd));
+}
+
+bool GSMModemManager::Enqueue(BaseModemCMD *cmd, bool priority, bool duringBoot)
+{
+    if (TryEnqueue(cmd, priority, duringBoot)) return true;
+    delete cmd;
+    return false;
+}
+
 bool GSMModemManager::AddCommand(BaseModemCMD *cmd)
 {
-    if (cmd == NULL) return false;
-
-    if (!IsBooted() || !commandStack.Append(cmd)) {
-        if (debugPrint != NULL) {
-            debugPrint->print(PSTR("AddCommand FAIL! "));
-        }
-        delete cmd;
-        return false;
-    }
-    return true;
+    return Enqueue(cmd, false, false);
 }
 
 bool GSMModemManager::ForceCommand(BaseModemCMD *cmd)
 {
-    if (cmd == NULL) return false;
-
-    if (!IsBooted() || !commandStack.Insert(cmd, 0)) {
-        if (debugPrint != NULL) {
-            debugPrint->print(PSTR("ForceCommand FAIL! "));
-        }
-        delete cmd;
-        return false;
-    }
-    return true;
+    return Enqueue(cmd, true, false);
 }
 
 bool GSMModemManager::ForceCommandInternal(BaseModemCMD *cmd)
 {
-    if (cmd == NULL) return false;
-    
-    if (!commandStack.Insert(cmd, 0)) {
-        if (debugPrint != NULL) {
-            debugPrint->print(PSTR("ForceCommandInternal FAIL! "));
-        }
-        delete cmd;
-        return false;
-    }
-    return true;
+    return Enqueue(cmd, true, true);
+}
+
+BaseModemCMD *GSMModemManager::Dequeue()
+{
+#if defined(ESP32) || defined(ARDUINO_TEST)
+    std::lock_guard<std::mutex> guard(queueMutex);
+#endif
+    return commandStack.UnshiftFirst();
 }
 
 void GSMModemManager::Loop()
 {
     GSMSerialModem::Loop();
-    if (!IsBusy() && commandStack.Size() > 0) {
-        if (Send(commandStack.Peek())) {
-            commandStack.UnshiftFirst();
-        }
-    }
+    if (IsBusy()) return;
+    BaseModemCMD *cmd = Dequeue();
+    if (cmd && !Send(cmd)) socketWrite.release(cmd);
 }
 
 void GSMModemManager::OnModemResponse(BaseModemCMD *cmd, char *data, size_t dataLen, MODEM_RESPONSE_TYPE type)
@@ -140,9 +135,15 @@ void GSMModemManager::OnGSMResponseInternal(BaseModemCMD *cmd, char * response, 
             if (type == MODEM_RESPONSE_TIMEOUT) {
                 if (debugPrint != NULL) {
                     debugPrint->println(PSTR("MODEM_RESPONSE_TIMEOUT"));
-                    StartModem();
                 }
+                StartModem();
             } else {
+                if (cmd->cmd && strcmp(cmd->cmd, GSM_FIRMWARE_CMD) == 0) {
+                    if (type == MODEM_RESPONSE_DATA) {
+                        OnModemFirmwareVersion(response, respLen);
+                    }
+                    return;
+                }
                 OnGSMResponse(cmd, response, respLen, type);
             }
         }
@@ -273,11 +274,16 @@ void GSMModemManager::OnTimerComplete(Timer * timer)
 
 void GSMModemManager::Flush()
 {
-    if (pendingCMD != NULL) {
-        delete pendingCMD;
-        pendingCMD = NULL;
+    CancelPending();
+    BaseModemCMD *discard[OUT_MESSAGE_STACK_SIZE];
+    size_t count = 0;
+    {
+#if defined(ESP32) || defined(ARDUINO_TEST)
+        std::lock_guard<std::mutex> guard(queueMutex);
+#endif
+        while (commandStack.Size()) discard[count++] = commandStack.UnshiftFirst();
     }
-    commandStack.Clear();
+    for (size_t i = 0; i < count; ++i) socketWrite.release(discard[i]);
     ResetBuffer();
 }
 
@@ -293,5 +299,12 @@ bool GSMModemManager::IsBooted()
 
 size_t GSMModemManager::GetCommandStackCount()
 {
+#if defined(ESP32) || defined(ARDUINO_TEST)
+    std::lock_guard<std::mutex> guard(queueMutex);
+#endif
     return commandStack.Size();
+}
+
+void GSMModemManager::RequestFirmwareVersion() {
+    AddCommand(new BaseModemCMD(GSM_FIRMWARE_CMD));
 }

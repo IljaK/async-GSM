@@ -33,7 +33,14 @@ protected:
     virtual bool SetSSL(GSMSocket *socket) = 0;
     virtual bool Close(uint8_t socketId) = 0;
     size_t Send(GSMSocket *socket);
-    virtual bool SendInternal(GSMSocket *socket, ByteArray *packet) = 0;
+    virtual bool SendInternal(GSMSocket *socket, SocketWriteSlot &slot, size_t length) = 0;
+    template<class Command>
+    bool QueueWrite(uint8_t socketId, SocketWriteSlot &slot, size_t length, const char *name) {
+        auto cmd = slot.prepare<Command>(socketId, length, name, SOCKET_CMD_TIMEOUT);
+        if (gsmManager->TryEnqueue(cmd, false, false)) return true;
+        slot.release(cmd);
+        return false;
+    }
     size_t SendNextAvailableData();
 
     void OnSSLConfirm(uint8_t socketId);

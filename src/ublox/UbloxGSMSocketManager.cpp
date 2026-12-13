@@ -231,10 +231,10 @@ bool UbloxGSMSocketManager::Close(uint8_t socketId)
     return gsmManager->AddCommand(new ByteModemCMD(socketId, GSM_SOCKET_CLOSE_CMD, SOCKET_CONNECTION_TIMEOUT));
 }
 
-bool UbloxGSMSocketManager::SendInternal(GSMSocket *socket, ByteArray *packet)
+bool UbloxGSMSocketManager::SendInternal(GSMSocket *socket, SocketWriteSlot &slot, size_t length)
 {
     if (socket == NULL) return false;
-    return gsmManager->AddCommand(new SocketHEXWriteModemCMD(socket->GetId(), packet, GSM_SOCKET_WRITE_CMD, SOCKET_CMD_TIMEOUT));
+    return QueueWrite<SocketHEXWriteModemCMD>(socket->GetId(), slot, length, GSM_SOCKET_WRITE_CMD);
 }
 
 bool UbloxGSMSocketManager::SetTCPNoDelay(GSMSocket *socket)

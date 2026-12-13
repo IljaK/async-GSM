@@ -1,6 +1,7 @@
 #pragma once
 #include "serial/SerialCharResponseHandler.h"
 #include "command/BaseModemCMD.h"
+#include "command/SocketWriteSlot.h"
 
 #define MODEM_SERIAL_BUFFER_SIZE 1024
 
@@ -54,6 +55,10 @@ protected:
     int8_t resetPin = -1;
     BaseModemCMD *pendingCMD = NULL;
     Timer cmdReleaseTimer;
+    Timer commandDeadline;
+    SocketWriteSlot socketWrite;
+    friend class GSMSocketManager;
+    void CancelPending();
     Print *debugPrint = NULL;
     
 	void OnResponseReceived(bool isTimeOut, bool isOverFlow = false) override;

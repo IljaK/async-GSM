@@ -15,9 +15,9 @@ public:
     bool Contains(char * item)
     {
         if (item == NULL) return false;
-        for(size_t i = 0; i < maxSize; i++) {
+        for(size_t i = 0; i < size; i++) {
             if (arr[i] == NULL) return false;
-            if (strcmp(item, arr[i]->cmd) == 0) {
+            if (arr[i]->cmd && strcmp(item, arr[i]->cmd) == 0) {
                 return true;
             }
         }

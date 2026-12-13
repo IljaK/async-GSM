@@ -183,9 +183,9 @@ bool SimComGSMSocketManager::Close(uint8_t socketId)
 }
 
 
-bool SimComGSMSocketManager::SendInternal(GSMSocket *socket, ByteArray *packet)
+bool SimComGSMSocketManager::SendInternal(GSMSocket *socket, SocketWriteSlot &slot, size_t length)
 {
-    return gsmManager->AddCommand(new SocketStreamWriteModemCMD(socket->GetId(), packet, GSM_SIMCOM_SOCKET_WRITE_CMD, SOCKET_CMD_TIMEOUT));
+    return QueueWrite<SocketStreamWriteModemCMD>(socket->GetId(), slot, length, GSM_SIMCOM_SOCKET_WRITE_CMD);
 }
 
 

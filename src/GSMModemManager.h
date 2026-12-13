@@ -1,4 +1,8 @@
 #pragma once
+#if defined(ESP32) || defined(ARDUINO_TEST)
+#include <atomic>
+#include <mutex>
+#endif
 #include <Arduino.h>
 #include "command/ModemCommandStack.h"
 #include "common/Timer.h"
@@ -12,6 +16,8 @@
 constexpr char GSM_MODEM_SPEED_CMD[] = "+IPR"; // AT+IPR=9600
 constexpr char GSM_MODEM_CME_ERR_CMD[] = "+CMEE"; // ERROR reporting mode
 
+constexpr char GSM_FIRMWARE_CMD[] = "+GMR"; // Firmware version identification
+
 #if defined(MODEM_DEBUG_DETAILS)
 
 // constexpr char GSM_MODEM_I_CMD[] = "I"; // Returns some module information as the module type number and some details about the firmware version.
@@ -19,7 +25,6 @@ constexpr char GSM_MODEM_GMI_CMD[] = "+GMI"; // Manufacturer identification
 constexpr char GSM_MODEM_CGMI_CMD[] = "+CGMI"; // Manufacturer identification
 constexpr char GSM_MODEM_GMM_CMD[] = "+GMM"; // Model identification
 constexpr char GSM_MODEM_CGMM_CMD[] = "+CGMM"; // Model identification
-constexpr char GSM_MODEM_GMR_CMD[] = "+GMR"; // Firmware version identification
 constexpr char GSM_MODEM_CGMR_CMD[] = "+CGMR"; // Firmware version identification
 
 // Manufacturer identification +CGMI
@@ -77,11 +82,15 @@ enum MODEM_BOOT_STATE {
 class GSMModemManager: public IModemBootHandler, public IBaseGSMHandler, public GSMSerialModem
 {
 protected:
+#if defined(ESP32) || defined(ARDUINO_TEST)
+    std::atomic<MODEM_BOOT_STATE> modemBootState{MODEM_BOOT_IDLE};
+#else
     MODEM_BOOT_STATE modemBootState = MODEM_BOOT_IDLE;
+#endif
 
     void OnModemResponse(BaseModemCMD *cmd, char *data, size_t dataLen, MODEM_RESPONSE_TYPE type) override;
     void OnGSMResponseInternal(BaseModemCMD *cmd, char * response, size_t respLen, MODEM_RESPONSE_TYPE type);
-
+    virtual void OnModemFirmwareVersion(char *firmware, size_t len) = 0;
     virtual void ReBootModem(bool hardReset = true);
     virtual void BootModem();
 
@@ -92,6 +101,13 @@ private:
 
     Timer modemRebootTimer;
     ModemCommandStack commandStack;
+#if defined(ESP32) || defined(ARDUINO_TEST)
+    std::mutex queueMutex;
+#endif
+    friend class GSMSocketManager;
+    bool TryEnqueue(BaseModemCMD *cmd, bool priority, bool duringBoot);
+    bool Enqueue(BaseModemCMD *cmd, bool priority, bool duringBoot);
+    BaseModemCMD *Dequeue();
 
     bool ForceCommandInternal(BaseModemCMD *cmd);
     inline void InitSpeedChange();
@@ -105,12 +121,15 @@ public:
 
 	void OnTimerComplete(Timer * timer) override;
 
+    // Producers may enqueue from other tasks. Only the modem task drives
+    // Loop, timers, direct Send, Flush and reboot. Enqueue consumes cmd even on failure.
     // Append command to request stack
     virtual bool AddCommand(BaseModemCMD *cmd);
     // Insert command to begin of request stack
     virtual bool ForceCommand(BaseModemCMD *cmd);
 
     Stream *GetModemStream();
+    void RequestFirmwareVersion();
 
     void Loop() override;
     void Flush();

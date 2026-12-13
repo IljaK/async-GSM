@@ -86,7 +86,7 @@ GSMSocket *GSMSocketManager::ConnectSocket(IPAddr ip, uint16_t port)
     socketArray->Append(socket);
 
     if (!ConnectSocketInternal(socket)) {
-        socketArray->Unshift(socket);
+        socketArray->Unshift(socketArray->Size() - 1);
         delete socket;
         socket = NULL;
     }
@@ -126,19 +126,23 @@ size_t GSMSocketManager::Send(GSMSocket *socket)
     if (pendingSockTransmission != GSM_SOCKET_ERROR_ID) return 0;
     if (socket == NULL) return 0;
     
-    ByteArray *packet = socket->outgoingMessageStack.Peek();
-
-    if (packet == NULL || packet->GetLength() == 0) return 0;
-
-    pendingSockTransmission = socket->GetId();
-
-    if (!SendInternal(socket, packet)){
-        pendingSockTransmission = GSM_SOCKET_ERROR_ID;
+    if (!socket->txSize) return 0;
+    auto &slot = gsmManager->socketWrite;
+    if (slot.busy()) {
+        // The previous command remains alive through its final callback.
+        socket->retryTimer.StartMicros(GSM_DATA_COLLISION_DELAY);
         return 0;
     }
-    // If send added to stack, unshift packet from pending array
-    socket->outgoingMessageStack.Unshift(packet);
-    return packet->GetLength();
+    const size_t length = socket->PeekPacket(slot.bytes, sizeof(slot.bytes));
+    pendingSockTransmission = socket->GetId();
+    if (!SendInternal(socket, slot, length)) {
+        pendingSockTransmission = GSM_SOCKET_ERROR_ID;
+        socket->retryTimer.StartMicros(GSM_DATA_COLLISION_DELAY);
+        return 0;
+    }
+    socket->retryTimer.Stop();
+    socket->ConsumePacket(length);
+    return length;
 }
 
 bool GSMSocketManager::CloseSocket(uint8_t socketId)
@@ -163,7 +167,7 @@ size_t GSMSocketManager::SendNextAvailableData()
         if (sock == NULL || !sock->IsConnected()) {
             continue;
         }
-        if (sock->outgoingMessageStack.Size() > 0) {
+        if (sock->txSize > 0) {
             pendingSockTransmission = GSM_SOCKET_ERROR_ID;
             return Send(sock);
         }
@@ -174,7 +178,7 @@ size_t GSMSocketManager::SendNextAvailableData()
         if (sock == NULL || !sock->IsConnected()) {
             continue;
         }
-        if (sock->outgoingMessageStack.Size() > 0) {
+        if (sock->txSize > 0) {
             pendingSockTransmission = GSM_SOCKET_ERROR_ID;
             return Send(sock);
         }

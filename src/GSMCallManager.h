@@ -6,7 +6,7 @@
 // Requires:
 // AT+UDTMF=1,2
 constexpr char GSM_CALL_STATE_CMD[] = "+CLCC"; // Call state
-constexpr char GSM_CALL_HANGUP_CMD[] = "+CHUP"; // Call state
+constexpr char GSM_CALL_HANGUP_CMD[] = "+CHUP"; // Call hangup
 
 enum VOICE_CALLSTATE : uint8_t
 {

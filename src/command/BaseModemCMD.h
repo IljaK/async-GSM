@@ -58,7 +58,7 @@ public:
         return getBitFromByte(descriptorByte, CMD_BIT_SEMICOLON);
     }
     void SetEndSemicolon(bool value) {
-        descriptorByte = setBitsValue(descriptorByte, value, 1, CMD_BIT_EXTRA_TRIGGER);
+        descriptorByte = setBitsValue(descriptorByte, value, 1, CMD_BIT_SEMICOLON);
     }
     bool GetHasExtraTrigger() {
         return getBitFromByte(descriptorByte, CMD_BIT_EXTRA_TRIGGER);

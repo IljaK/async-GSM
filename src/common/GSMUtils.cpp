@@ -1,37 +1,23 @@
-#include <time.h>
 #include "GSMUtils.h"
 
-
-bool GetAddr(const char *addr, IPAddr * ip) {
-
+bool GetAddr(const char *addr, IPAddr *ip) {
+    if (!ip) return false;
     ip->dword = 0;
-    if (addr == NULL || addr[0] == 0 ) {
-        return false;
-    }
+    if (!addr) return false;
 
-    char octet[4];
-
-    int len = strlen(addr);
-    int octetIndex = 0;
-    int octetCharIndex = 0;
-
-    for (int i = 0; i <= len; i++) {
-        if (addr[i] == '.' || i == len) {
-            octet[octetCharIndex] = 0;
-            octetCharIndex = 0;
-            ip->octet[octetIndex] = atoi(octet);
-            octetIndex++;
-        } else if (octetCharIndex >= 4) {
-            ip->dword = 0;
-            return false;
-        } else if (!isDigit(addr[i])) {
-            ip->dword = 0;
-            return false;
-        } else {
-            octet[octetCharIndex] = addr[i];
-            octetCharIndex++;
+    IPAddr parsed;
+    for (size_t i = 0; i < 4; ++i) {
+        unsigned value = 0;
+        unsigned digits = 0;
+        while (*addr >= '0' && *addr <= '9') {
+            if (++digits > 3) return false;
+            value = value * 10 + (*addr++ - '0');
         }
+        if (!digits || value > 255) return false;
+        parsed.octet[i] = static_cast<uint8_t>(value);
+        if (i < 3 && *addr++ != '.') return false;
     }
-
+    if (*addr) return false;
+    *ip = parsed;
     return true;
 }

@@ -227,8 +227,6 @@ bool GSMNetworkManager::OnGSMResponse(BaseModemCMD *request, char *response, siz
         }
         return true;
     }
-
-
     return false;
 }
 

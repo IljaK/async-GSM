@@ -32,4 +32,3 @@
 *.app
 
 **.DS_Store
-./examples/QuectelTcp/.pio/build

@@ -146,9 +146,9 @@ bool QuectelGSMSocketManager::Close(uint8_t socketId)
 }
 
 
-bool QuectelGSMSocketManager::SendInternal(GSMSocket *socket, ByteArray *packet)
+bool QuectelGSMSocketManager::SendInternal(GSMSocket *socket, SocketWriteSlot &slot, size_t length)
 {
-    return gsmManager->AddCommand(new SocketStreamWriteModemCMD(socket->GetId(), packet, GSM_QUECTEL_SOCKET_WRITE_CMD, SOCKET_CMD_TIMEOUT));
+    return QueueWrite<SocketStreamWriteModemCMD>(socket->GetId(), slot, length, GSM_QUECTEL_SOCKET_WRITE_CMD);
 }
 
 void QuectelGSMSocketManager::HandleURCRecv(char **args, size_t argsLen)

@@ -5,17 +5,28 @@
 struct SocketStreamWriteModemCMD: public BaseStreamWriteModemCMD
 {
     uint8_t socketId;
-    ByteArray *data;
+    ByteArray *data = nullptr;
+    uint8_t *payload = nullptr;
+    size_t length = 0;
+
+    // Non-owning payload in the modem's fixed transmit slot.
+    SocketStreamWriteModemCMD(uint8_t id, uint8_t *bytes, size_t size, const char *cmd, unsigned long timeout)
+        : BaseStreamWriteModemCMD(cmd, timeout), socketId(id), payload(bytes), length(size) {}
+
     char *trigger = NULL;
 
     SocketStreamWriteModemCMD(uint8_t socketId, ByteArray *data, const char *cmd, unsigned long timeout):BaseStreamWriteModemCMD(cmd, timeout) {
         this->socketId = socketId;
         this->data = data;
+        payload = data->GetArray();
+        length = data->GetLength();
     }
 
     SocketStreamWriteModemCMD(char *trigger, uint8_t socketId, ByteArray *data, const char *cmd, unsigned long timeout):BaseStreamWriteModemCMD(cmd, timeout) {
         this->socketId = socketId;
         this->data = data;
+        payload = data->GetArray();
+        length = data->GetLength();
         this->trigger = makeNewCopy(trigger);
     }
 
@@ -32,7 +43,7 @@ struct SocketStreamWriteModemCMD: public BaseStreamWriteModemCMD
 
         stream->print(socketId);
         stream->print(',');
-        stream->print(data->GetLength());
+        stream->print(length);
     }
     /*
     The <length> field may be empty.
@@ -43,7 +54,7 @@ struct SocketStreamWriteModemCMD: public BaseStreamWriteModemCMD
     <ETX> is 0x03, and <Ctrl+Z> is 0x1A,<ESC> is 0x1B.
     */
     void WriteSteamContent(Stream *stream) {
-        stream->write(data->GetArray(), data->GetLength());
+        stream->write(payload, length);
         EndStream(stream, false);
     }
 
