@@ -10,6 +10,7 @@ endif()
 find_package(GTest MODULE REQUIRED)
 set(helpers "${CMAKE_CURRENT_SOURCE_DIR}/../../../arduino-helpers/src")
 add_executable(async-gsm-tests ModemTest.cpp
+    ../../src/command/SocketWriteSlot.cpp
     ../../src/common/GSMUtils.cpp ../../src/socket/GSMSocket.cpp
     ../../src/socket/GSMSocketManager.cpp ../../src/socket/SocketArray.cpp
     ../../src/GSMSerialModem.cpp ../../src/GSMModemManager.cpp

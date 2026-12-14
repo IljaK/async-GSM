@@ -9,7 +9,8 @@
 #include "command/SocketHEXWriteModemCMD.h"
 #include "command/SockeCreateModemCMD.h"
 
-GSMSocketManager::GSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager, uint8_t socketsAmount)
+GSMSocketManager::GSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager, uint8_t socketsAmount, size_t capacity)
+    : capacity(gsmManager->socketWrite.reserve(capacity > GSMSocket::txCapacity ? GSMSocket::txCapacity : capacity))
 {
     socketArray = new SocketArray(socketsAmount);
     this->gsmManager = gsmManager;
@@ -133,7 +134,7 @@ size_t GSMSocketManager::Send(GSMSocket *socket)
         socket->retryTimer.StartMicros(GSM_DATA_COLLISION_DELAY);
         return 0;
     }
-    const size_t length = socket->PeekPacket(slot.bytes, sizeof(slot.bytes));
+    const size_t length = socket->PeekPacket(slot.data(), capacity);
     pendingSockTransmission = socket->GetId();
     if (!SendInternal(socket, slot, length)) {
         pendingSockTransmission = GSM_SOCKET_ERROR_ID;
@@ -307,3 +308,18 @@ void GSMSocketManager::CloseAll()
         }
     }
 }
+
+template<class Command>
+bool GSMSocketManager::QueueWrite(uint8_t socketId, SocketWriteSlot &slot, size_t length, const char *name) {
+    if (length > capacity) return false;
+    auto cmd = slot.prepare<Command>(socketId, length, name, SOCKET_CMD_TIMEOUT);
+    if (gsmManager->TryEnqueue(cmd, false, false)) return true;
+    slot.release(cmd);
+    return false;
+}
+
+template bool GSMSocketManager::QueueWrite<SocketStreamWriteModemCMD>(
+    uint8_t, SocketWriteSlot &, size_t, const char *);
+
+template bool GSMSocketManager::QueueWrite<SocketHEXWriteModemCMD>(
+    uint8_t, SocketWriteSlot &, size_t, const char *);

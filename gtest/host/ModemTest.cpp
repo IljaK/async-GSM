@@ -455,7 +455,8 @@ TEST_F(SerialTest, ConcurrentEnqueueAndDispatchDoNotLoseAcceptedCommands) {
 
 // Exercise the real socket queue and AddCommand ownership contract without a network.
 struct SocketHarness : GSMSocketManager {
-    explicit SocketHarness(Modem &modem) : GSMSocketManager(&modem, nullptr, 1) {}
+    explicit SocketHarness(Modem &modem, size_t capacity = SocketWriteSlot::defaultCapacity)
+        : GSMSocketManager(&modem, nullptr, 1, capacity) {}
     std::vector<std::string> attempts;
     bool record = true;
     bool hex = false;
@@ -465,7 +466,7 @@ struct SocketHarness : GSMSocketManager {
         return true;
     }
     bool SendInternal(GSMSocket *socket, SocketWriteSlot &slot, size_t length) override {
-        if (record) attempts.emplace_back(reinterpret_cast<char *>(slot.bytes), length);
+        if (record) attempts.emplace_back(reinterpret_cast<char *>(slot.data()), length);
         if (hex) return QueueWrite<SocketHEXWriteModemCMD>(socket->GetId(), slot, length, "+USOWR");
         return QueueWrite<SocketStreamWriteModemCMD>(socket->GetId(), slot, length, "+QISEND");
     }
@@ -484,6 +485,41 @@ struct SocketHarness : GSMSocketManager {
     }
     bool OnGSMEvent(char *, size_t) override { return false; }
 };
+
+TEST_F(SerialTest, WriteCapacitySplitsStreamAndHexCommands) {
+    boot();
+    for (bool hex : {false, true}) {
+        for (size_t capacity : {37u, 256u}) {
+            SocketHarness manager(modem, capacity);
+            manager.hex = hex;
+            EXPECT_EQ(capacity, manager.GetWriteCapacity());
+            auto socket = manager.ConnectSocket(IPAddr{}, 80);
+            ASSERT_NE(nullptr, socket);
+            std::vector<uint8_t> bytes(capacity + 3, 'A');
+            ASSERT_TRUE(socket->SendData(bytes.data(), bytes.size()));
+            for (auto size : {capacity, size_t(3)}) {
+                modem.Loop();
+                auto expected = std::string(hex ? "AT+USOWR=0," : "AT+QISEND=0,") + std::to_string(size);
+                if (hex) {
+                    expected += ",\"";
+                    for (size_t i = 0; i < size; ++i) expected += "41";
+                    expected += "\"";
+                }
+                EXPECT_EQ(expected + "\r\n", port.tx);
+                port.tx.clear();
+                modem.Flush();
+                manager.complete();
+            }
+            EXPECT_EQ(2u, manager.attempts.size());
+        }
+    }
+}
+
+TEST_F(SerialTest, CapacityDefaultsAndRingLimit) {
+    EXPECT_EQ(128u, SocketHarness(modem).GetWriteCapacity());
+    EXPECT_EQ(128u, SocketHarness(modem, 0).GetWriteCapacity());
+    EXPECT_EQ(2048u, SocketHarness(modem, 4096).GetWriteCapacity());
+}
 
 TEST_F(SerialTest, QueueRejectionPreservesPacketForRetry) {
     boot();
@@ -597,18 +633,18 @@ static const int hooks = __sanitizer_install_malloc_and_free_hooks(
 TEST_F(SerialTest, SendDataAndCommandDispatchDoNotAllocate) {
     ASSERT_GT(hooks, 0);
     boot();
-    SocketHarness manager(modem);
+    SocketHarness manager(modem, 256);
     manager.record = false;
     auto socket = manager.ConnectSocket(IPAddr{}, 80);
     ASSERT_NE(nullptr, socket);
     modem.handler = &manager;
     const auto calibration = allocationCount.load();
-    port.tx.reserve(512);
+    port.tx.reserve(1024);
     ASSERT_GT(allocationCount.load(), calibration);
-    uint8_t bytes[128] = {};
+    uint8_t bytes[256] = {};
     for (bool hex : {false, true}) {
         manager.hex = hex;
-        std::string prompt = "AT+QISEND=0,128\r\n>";
+        std::string prompt = "AT+QISEND=0,256\r\n>";
         const auto before = allocationCount.load();
         bool sent = socket->SendData(bytes, sizeof(bytes));
         modem.Loop();

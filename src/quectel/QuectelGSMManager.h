@@ -23,7 +23,8 @@ protected:
     void ReBootModem(bool hardReset = true) override;
 
 public:
-    QuectelGSMManager(HardwareSerial *serial, int8_t resetPin, uint32_t targetBaudRate = 921600ul);
+    QuectelGSMManager(HardwareSerial *serial, int8_t resetPin, uint32_t targetBaudRate = 921600ul,
+        size_t capacity = SocketWriteSlot::defaultCapacity);
     virtual ~QuectelGSMManager();
 
     bool OnGSMResponse(BaseModemCMD *request, char * response, size_t respLen, MODEM_RESPONSE_TYPE type) override;

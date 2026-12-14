@@ -156,12 +156,31 @@ if (!socket->SendData(message, sizeof(message))) {
 - `false` means no bytes were accepted. Check the connection, input length and
   available buffer space. Split messages larger than 2048 bytes before sending.
 - Each socket reserves a 2048-byte ring. Each modem owns one reusable command
-  slot with 128 bytes of payload storage. Socket creation allocates memory.
+  slot with a default payload capacity of 128 bytes. Socket creation allocates memory.
   Normal socket writes reuse these buffers. A full command queue leaves the
   bytes in the ring for a later retry.
 - TCP is a byte stream. One receive callback may contain part of a message or
   several messages. Use a delimiter or a length field to reconstruct frames.
   Binary payloads can contain zero bytes, so avoid `strlen(data)`.
+
+### Socket write capacity
+
+Pass the maximum payload per AT command in bytes as the fourth argument to
+the modem manager constructor. For example, use the following initializer
+in a derived Quectel class to send up to 256 bytes per command.
+
+```cpp
+TcpExample() : QuectelGSMManager(&Serial2, modemReset, 115200UL, 256) {
+    // Register the listeners here.
+}
+```
+
+The same argument is available on SIMCom and u-blox managers. Choose a value
+supported by your modem. The limit counts raw bytes before HEX encoding.
+Zero selects 128 bytes. Requests above the 2048-byte ring size are capped.
+Values above 128 reserve a larger buffer once at setup. If allocation fails,
+the existing capacity remains available. Check `socketManager.GetWriteCapacity()`
+for the effective value. A short final packet uses its actual length.
 
 ### Commands, timers and tasks
 

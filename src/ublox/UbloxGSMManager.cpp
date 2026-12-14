@@ -1,7 +1,8 @@
 #include "UbloxGSMManager.h"
 
-UbloxGSMManager::UbloxGSMManager(HardwareSerial *serial, int8_t resetPin, uint32_t targetBaudRate):UbloxGSMModemManager(serial, resetPin, targetBaudRate),
-    socketManager(this, &gprsManager),
+UbloxGSMManager::UbloxGSMManager(HardwareSerial *serial, int8_t resetPin, uint32_t targetBaudRate, size_t capacity)
+    : UbloxGSMModemManager(serial, resetPin, targetBaudRate),
+    socketManager(this, &gprsManager, capacity),
     gprsManager(this),
     callManager(this),
     gsmManager(this)

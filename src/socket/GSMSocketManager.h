@@ -18,6 +18,7 @@ class SocketArray;
 class GSMSocketManager: public IBaseGSMHandler
 {
 private:
+    const size_t capacity;
     SocketArray *socketArray = NULL;
     IGSMSocketManager *socketHandler = NULL;
     uint8_t pendingSockTransmission = 255; // 255 = NONE
@@ -35,12 +36,7 @@ protected:
     size_t Send(GSMSocket *socket);
     virtual bool SendInternal(GSMSocket *socket, SocketWriteSlot &slot, size_t length) = 0;
     template<class Command>
-    bool QueueWrite(uint8_t socketId, SocketWriteSlot &slot, size_t length, const char *name) {
-        auto cmd = slot.prepare<Command>(socketId, length, name, SOCKET_CMD_TIMEOUT);
-        if (gsmManager->TryEnqueue(cmd, false, false)) return true;
-        slot.release(cmd);
-        return false;
-    }
+    bool QueueWrite(uint8_t socketId, SocketWriteSlot &slot, size_t length, const char *name);
     size_t SendNextAvailableData();
 
     void OnSSLConfirm(uint8_t socketId);
@@ -58,7 +54,9 @@ protected:
     virtual bool ConnectSocketInternal(GSMSocket *socket) = 0;
 
 public:
-    GSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager, uint8_t socketsAmount);
+    GSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager, uint8_t socketsAmount,
+                     size_t capacity = SocketWriteSlot::defaultCapacity);
+    size_t GetWriteCapacity() const { return capacity; }
     virtual ~GSMSocketManager();
     void SetSocketHandler(IGSMSocketManager *socketHandler);
 

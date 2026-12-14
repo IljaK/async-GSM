@@ -1,7 +1,8 @@
 #include "SimComGSMManager.h"
 
-SimComGSMManager::SimComGSMManager(HardwareSerial *serial, int8_t resetPin, uint32_t targetBaudRate):SimComGSMModemManager(serial, resetPin, targetBaudRate),
-    socketManager(this, &gprsManager),
+SimComGSMManager::SimComGSMManager(HardwareSerial *serial, int8_t resetPin, uint32_t targetBaudRate, size_t capacity)
+    : SimComGSMModemManager(serial, resetPin, targetBaudRate),
+    socketManager(this, &gprsManager, capacity),
     gprsManager(this),
     callManager(this),
     gsmManager(this)

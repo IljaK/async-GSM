@@ -36,7 +36,8 @@ protected:
     bool SetTCPNoDelay(GSMSocket *socket)  override;
 
 public:
-    QuectelGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager);
+    QuectelGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager,
+        size_t capacity = SocketWriteSlot::defaultCapacity);
     virtual ~QuectelGSMSocketManager();
 
     bool OnGSMResponse(BaseModemCMD *request, char * response, size_t respLen, MODEM_RESPONSE_TYPE type) override;

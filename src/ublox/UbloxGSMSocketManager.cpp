@@ -9,7 +9,8 @@
 #include "command/SocketHEXWriteModemCMD.h"
 #include "command/SockeCreateModemCMD.h"
 
-UbloxGSMSocketManager::UbloxGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager):GSMSocketManager(gsmManager, gprsManager, UBLOX_MAX_SOCKETS_AMOUNT)
+UbloxGSMSocketManager::UbloxGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager, size_t capacity)
+    : GSMSocketManager(gsmManager, gprsManager, UBLOX_MAX_SOCKETS_AMOUNT, capacity)
 {
 
 }

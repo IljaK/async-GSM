@@ -34,7 +34,8 @@ protected:
     bool SetTCPNoDelay(GSMSocket *socket) override;
 
 public:
-    UbloxGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager);
+    UbloxGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager,
+        size_t capacity = SocketWriteSlot::defaultCapacity);
     virtual ~UbloxGSMSocketManager();
 
     bool OnGSMResponse(BaseModemCMD *request, char * response, size_t respLen, MODEM_RESPONSE_TYPE type) override;

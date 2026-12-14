@@ -10,7 +10,8 @@
 #include "command/SockeCreateModemCMD.h"
 #include "command/LongArrayModemCMD.h"
 
-QuectelGSMSocketManager::QuectelGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager):GSMSocketManager(gsmManager, gprsManager, 7)
+QuectelGSMSocketManager::QuectelGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager, size_t capacity)
+    : GSMSocketManager(gsmManager, gprsManager, 7, capacity)
 {
 
 }

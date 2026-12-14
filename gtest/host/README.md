@@ -45,7 +45,7 @@ with a new build directory. Run the resulting async-gsm-tests executable.
 ## Socket transmit storage
 
 Each connected socket contains a 2048-byte ring. A single modem-owned slot holds
-one command and up to 128 bytes while the UART is busy. The ring advances on
+one command and up to 128 bytes by default while the UART is busy. The ring advances on
 successful enqueue. A full command queue leaves the original bytes intact.
 Socket creation still allocates the socket itself. SendData and dispatch reuse
 the existing storage. Keep socket operations on the modem task.

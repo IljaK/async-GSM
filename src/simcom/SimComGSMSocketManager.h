@@ -35,7 +35,8 @@ protected:
     bool SetTCPNoDelay(GSMSocket *socket) override;
 
 public:
-    SimComGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager);
+    SimComGSMSocketManager(GSMModemManager *gsmManager, GPRSManager *gprsManager,
+        size_t capacity = SocketWriteSlot::defaultCapacity);
     virtual ~SimComGSMSocketManager();
 
     bool OnGSMResponse(BaseModemCMD *request, char * response, size_t respLen, MODEM_RESPONSE_TYPE type) override;
