@@ -11,6 +11,9 @@ constexpr char GSM_SIM_PIN_CMD[] = "+CPIN";
 constexpr char GSM_SIM_PIN_READY[] = "READY"; // Ready sim card state
 constexpr char GSM_SIM_PIN_REQUIRE[] = "SIM PIN"; // Pin code input sim card state
 
+constexpr char GSM_READ_SIM_ENTRY_CMD[] = "+CPBR"; // Find phonebook entries command
+constexpr char GSM_WRITE_SIM_ENTRY_CMD[] = "+CPBW"; // Write phonebook entry command
+
 
 constexpr char GSM_CMD_NETWORK_REG[] = "+CREG"; // AT+CREG=1 // PIN required: Yes
 
